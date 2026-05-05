@@ -1,0 +1,82 @@
+---
+title: "Using the Feedback Insights analytics dashboard"
+description: "What each panel shows: theme frequencies, sentiment distribution, daily trend chart, and a searchable feedback table that filters records across all fields."
+---
+
+The dashboard gives you an at-a-glance view of every feedback entry that has been submitted and processed. It aggregates sentiment, surfaces recurring topics, shows how tone has shifted over time, and lets you search through all individual records in one place. The data comes directly from SQLite and reflects the current state of the database every time the page loads.
+
+## Dashboard panels
+
+<CardGroup cols={2}>
+  <Card title="Theme frequencies" icon="list-ol">
+    A ranked list of every theme extracted across all feedback, ordered from most to least common.
+  </Card>
+  <Card title="Sentiment distribution" icon="chart-pie">
+    A bar breakdown showing the count of positive, neutral, and negative entries.
+  </Card>
+  <Card title="Sentiment trend" icon="chart-line">
+    A daily stacked bar chart showing how sentiment has changed over time.
+  </Card>
+  <Card title="Feedback table" icon="table">
+    A searchable table of every individual feedback record with all extracted fields.
+  </Card>
+</CardGroup>
+
+## Total feedback count
+
+The top of the dashboard response includes `total_feedback`: the number of individual records stored in the database. This is the raw count after batch splitting and deduplication — one row per entry, not per submission.
+
+## Theme frequencies
+
+The **Themes** panel lists every theme string that has been extracted, ranked by how many times it appears across all records. The `build_dashboard` function in `backend/app/dashboard.py` uses a `Counter` over all theme lists to compute the ranking, then returns themes in `most_common()` order (highest count first).
+
+Each theme is displayed as a labeled bar. The bar width is proportional to the count of the most frequent theme, so the top-ranked theme always fills the full width and all others scale relative to it.
+
+**Example ranking:**
+
+| Rank | Theme | Count |
+|---|---|---|
+| 1 | onboarding | 14 |
+| 2 | export | 9 |
+| 3 | performance | 6 |
+
+Because each feedback entry can have 1 to 3 themes, a single entry can contribute to multiple rows in the theme list.
+
+## Sentiment distribution
+
+The **Sentiment** panel shows the count of `positive`, `neutral`, and `negative` entries side by side as proportional bars. The backend returns the full distribution even when a sentiment bucket is empty (the count will be `0`), so all three bars are always present.
+
+The percentage shown in each bar's accessible label is calculated as `count / total * 100`, rounded to the nearest integer.
+
+## Sentiment trend
+
+The **Trend over time** panel shows a stacked bar for each day that has at least one feedback entry. Each bar is divided into three segments — positive, neutral, and negative — sized by the proportion of that day's entries. The date label uses your browser's locale to format the month and day (for example, "May 1").
+
+The backend builds this view in `build_dashboard` by grouping records by the date portion of their `created_at` timestamp (`YYYY-MM-DD`), then sorting the dates in ascending order so the chart reads left to right from oldest to newest.
+
+## Feedback table
+
+The **Feedback records** table shows every individual entry with the following columns:
+
+| Column | Description |
+|---|---|
+| Feedback | The original text submitted by the user |
+| Sentiment | The extracted sentiment label |
+| Themes | Comma-separated list of extracted theme strings |
+| Action items | Comma-separated list of explicit action items, or "None" |
+| Created | The timestamp when the record was saved |
+
+### Searching and filtering
+
+Use the **Search feedback records** input above the table to filter the visible rows. The search runs client-side against a concatenated string of all columns — feedback text, sentiment, themes, action items, and the created timestamp — so a single query can match any field at once.
+
+- Type `negative` to show only negative sentiment entries.
+- Type `export` to find all records mentioning that theme or containing that word in the feedback text.
+- Type a date string like `2024-05` to filter by month.
+- Clear the search to return to the full list.
+
+The row count below the table heading updates in real time to show how many records match the current query out of the total.
+
+<Note>
+  The dashboard data comes from SQLite and reflects everything currently stored in the database. There is no polling or live push — reload the page after submitting new feedback to see the updated panels.
+</Note>

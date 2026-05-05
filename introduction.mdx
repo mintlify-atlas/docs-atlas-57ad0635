@@ -1,0 +1,52 @@
+---
+title: "What is Feedback Insights? Product overview"
+description: "Feedback Insights is a local full-stack app: paste customer feedback, extract sentiment and themes via OpenAI, persist to SQLite, and visualize trends in React."
+---
+
+Feedback Insights is a local full-stack application that accepts raw customer feedback, sends each entry to the OpenAI API for structured extraction, persists everything to SQLite, and surfaces the results in a React dashboard. This page explains what the application does, describes the technology stack, and points you to the right places to go next.
+
+## What the app does
+
+Feedback Insights handles the full lifecycle from raw text to actionable insight:
+
+- **Ingestion** — paste one entry, multiple lines, or a CSV-style block; each non-empty line is treated as one feedback record.
+- **Extraction** — for every entry the backend calls the OpenAI API and returns a structured result containing sentiment (`positive`, `neutral`, or `negative`), one to three short themes, and any explicit action items or feature requests.
+- **Persistence** — the original text and extraction results are stored together in a local SQLite database.
+- **Dashboard** — a React UI shows ranked themes, sentiment distribution, a sentiment trend chart, and a searchable feedback table.
+- **Eval harness** — a lightweight Python eval script runs the same extraction prompt against a set of golden examples and writes an aggregate report, useful for measuring prompt quality over time.
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, TypeScript, Vite 5 |
+| Backend | FastAPI, Python, Uvicorn |
+| Database | SQLite (local file, no server required) |
+| LLM provider | OpenAI API (`gpt-4o-mini` by default) |
+| Environment | `python-dotenv`, Pydantic v2 |
+| Testing | pytest |
+
+## Key capabilities
+
+- Single and batch feedback ingestion from a single text input
+- Structured AI extraction with schema validation before persistence
+- Aggregated dashboard with theme frequency, sentiment distribution, and trend over time
+- Searchable feedback table with extraction details per record
+- Extraction eval harness for iterating on prompt quality (stretch goal)
+
+## Where to go next
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Clone the repo, install dependencies, configure your API key, and run the app locally in minutes.
+  </Card>
+  <Card title="Feedback input" icon="message-lines" href="/features/feedback-input">
+    Learn how single and batch feedback entries are parsed and submitted to the backend.
+  </Card>
+  <Card title="AI extraction" icon="brain" href="/features/extraction">
+    Understand the OpenAI extraction contract: sentiment, themes, and action items.
+  </Card>
+  <Card title="Dashboard" icon="chart-bar" href="/features/dashboard">
+    Explore the analytics views: theme rankings, sentiment charts, and the feedback table.
+  </Card>
+</CardGroup>

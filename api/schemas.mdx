@@ -1,0 +1,176 @@
+---
+title: "Feedback Insights API schemas and TypeScript types"
+description: "Pydantic models and TypeScript types for the full API: FeedbackCreateRequest, ExtractionResult, FeedbackRecordResponse, DashboardResponse, and helper schemas."
+---
+
+Feedback Insights defines its API contract using Pydantic models on the backend and matching TypeScript types on the frontend. This page documents every schema so you know exactly what to send and what to expect back.
+
+## Sentiment
+
+The `Sentiment` type is a string literal with exactly three possible values:
+
+<CodeGroup>
+
+```python Python (Pydantic)
+Sentiment = Literal["positive", "neutral", "negative"]
+```
+
+```typescript TypeScript
+export type Sentiment = "positive" | "neutral" | "negative";
+```
+
+</CodeGroup>
+
+## FeedbackCreateRequest
+
+Sent as the JSON body of `POST /feedback`.
+
+<ResponseField name="text" type="string" required>
+  Raw feedback text. Minimum 1 character, maximum 20,000 characters. Leading and trailing whitespace is stripped before processing.
+</ResponseField>
+
+```python backend/app/schemas.py
+class FeedbackCreateRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=20_000)
+```
+
+## ExtractionResult
+
+The structured output returned by OpenAI for each individual feedback entry. Validated before persistence.
+
+<ResponseField name="sentiment" type="Sentiment" required>
+  One of `"positive"`, `"neutral"`, or `"negative"`.
+</ResponseField>
+
+<ResponseField name="themes" type="string[]" required>
+  Between 1 and 3 short, concrete theme strings grounded in the feedback text. Empty or whitespace-only strings are stripped.
+</ResponseField>
+
+<ResponseField name="action_items" type="string[]">
+  Explicit customer action items or feature requests only. Defaults to an empty list. Empty strings are stripped.
+</ResponseField>
+
+## FeedbackRecordResponse
+
+Represents a single persisted feedback entry. Returned in `POST /feedback` responses and `GET /feedback` and `GET /dashboard`.
+
+<ResponseField name="id" type="integer" required>
+  Auto-incremented database identifier.
+</ResponseField>
+
+<ResponseField name="feedback_text" type="string" required>
+  The individual feedback entry as stored.
+</ResponseField>
+
+<ResponseField name="sentiment" type="Sentiment" required>
+  Extracted sentiment value.
+</ResponseField>
+
+<ResponseField name="themes" type="string[]" required>
+  1 to 3 extracted theme strings.
+</ResponseField>
+
+<ResponseField name="action_items" type="string[]" required>
+  Explicit action items or feature requests. Empty array if none were found.
+</ResponseField>
+
+<ResponseField name="created_at" type="string" required>
+  ISO 8601 timestamp of when the record was inserted, e.g. `"2024-05-01T14:32:00"`.
+</ResponseField>
+
+<CodeGroup>
+
+```python Python (Pydantic)
+class FeedbackRecordResponse(BaseModel):
+    id: int
+    feedback_text: str
+    sentiment: Sentiment
+    themes: list[str]
+    action_items: list[str]
+    created_at: str
+```
+
+```typescript TypeScript
+export type FeedbackRecord = {
+  id: number;
+  feedback_text: string;
+  sentiment: Sentiment;
+  themes: string[];
+  action_items: string[];
+  created_at: string;
+};
+```
+
+</CodeGroup>
+
+## FeedbackCreateResponse
+
+Returned by `POST /feedback`.
+
+<ResponseField name="records" type="FeedbackRecordResponse[]" required>
+  All feedback records created from the submission, one per parsed entry.
+</ResponseField>
+
+## ThemeFrequency
+
+An item in the `theme_frequencies` list returned by `GET /dashboard`.
+
+<ResponseField name="theme" type="string" required>
+  The theme string as extracted by the LLM.
+</ResponseField>
+
+<ResponseField name="count" type="integer" required>
+  Number of feedback records that mention this theme.
+</ResponseField>
+
+## SentimentTrendPoint
+
+A single day's sentiment counts within the `sentiment_trend` list returned by `GET /dashboard`.
+
+<ResponseField name="date" type="string" required>
+  Date in `YYYY-MM-DD` format, derived from the `created_at` timestamp of each record.
+</ResponseField>
+
+<ResponseField name="positive" type="integer">
+  Number of positive records on this date. Defaults to `0`.
+</ResponseField>
+
+<ResponseField name="neutral" type="integer">
+  Number of neutral records on this date. Defaults to `0`.
+</ResponseField>
+
+<ResponseField name="negative" type="integer">
+  Number of negative records on this date. Defaults to `0`.
+</ResponseField>
+
+## DashboardResponse
+
+The full response from `GET /dashboard`.
+
+<ResponseField name="total_feedback" type="integer" required>
+  Total number of feedback records in the database.
+</ResponseField>
+
+<ResponseField name="theme_frequencies" type="ThemeFrequency[]" required>
+  All themes ranked by frequency, most common first.
+</ResponseField>
+
+<ResponseField name="sentiment_distribution" type="object" required>
+  A map of each `Sentiment` value to its record count: `{ "positive": N, "neutral": N, "negative": N }`.
+</ResponseField>
+
+<ResponseField name="sentiment_trend" type="SentimentTrendPoint[]" required>
+  Daily sentiment counts sorted chronologically by date.
+</ResponseField>
+
+<ResponseField name="feedback" type="FeedbackRecordResponse[]" required>
+  The full list of all feedback records used to build the dashboard.
+</ResponseField>
+
+## HealthResponse
+
+Returned by `GET /health`.
+
+<ResponseField name="status" type="string" required>
+  Always `"ok"` when the server is running.
+</ResponseField>

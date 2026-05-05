@@ -1,133 +1,59 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
-icon: 'star'
+title: "Feedback Insights: AI-powered customer feedback analysis"
+description: "Extract sentiment, themes, and action items from customer feedback with OpenAI, store results in SQLite, and explore trends in a React analytics dashboard."
 ---
 
-## Setting up
+Feedback Insights is a full-stack application that turns raw customer feedback into structured, actionable data. Paste one entry or a whole batch, and the app uses the OpenAI API to extract sentiment, recurring themes, and explicit action items — then surfaces everything in an interactive dashboard.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Set up the backend and frontend and submit your first feedback entry in minutes.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Configuration" icon="sliders" href="/configuration">
+    Configure your OpenAI key, model, database path, and API base URL.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Core Features" icon="sparkles" href="/features/feedback-input">
+    Learn how feedback input, AI extraction, and the dashboard work together.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="API Reference" icon="code" href="/api/feedback">
+    Explore the REST endpoints for submitting feedback and retrieving insights.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What Feedback Insights does
 
-Everything you need to create world-class documentation.
+When you paste feedback into the input panel, Feedback Insights:
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+1. Parses single entries, multi-line batches, or CSV-formatted text into individual records.
+2. Sends each record to OpenAI for structured extraction — sentiment, 1–3 themes, and any explicit action items.
+3. Persists the original text and extraction results to a local SQLite database.
+4. Aggregates everything into a live dashboard showing sentiment distribution, ranked themes, a sentiment trend over time, and a searchable feedback table.
 
-## Make your content agent ready
-
-Make your docs work for humans and AI agents alike.
-
-<Columns cols={2}>
-  <Card
-    title="Prompt component"
-    icon="robot"
-    href="/agent-ready/prompt"
-  >
-    Embed shareable AI prompts readers can copy or open in Cursor.
+<CardGroup cols={2}>
+  <Card title="Feedback input" icon="pen-to-square" href="/features/feedback-input">
+    Single entries, multi-line batches, and CSV are all supported.
   </Card>
-  <Card
-    title="Visibility"
-    icon="eye"
-    href="/agent-ready/visibility"
-  >
-    Show different content to humans and agents reading your docs.
+  <Card title="AI extraction" icon="brain" href="/features/extraction">
+    OpenAI extracts sentiment, themes, and action items from each entry.
   </Card>
-  <Card
-    title="Contextual menu"
-    icon="bolt"
-    href="/agent-ready/contextual"
-  >
-    Give readers one-click access to Claude, ChatGPT, Cursor, and more.
+  <Card title="Dashboard" icon="chart-bar" href="/features/dashboard">
+    Visualize sentiment trends, theme frequencies, and browse all records.
   </Card>
-  <Card
-    title="AI coding tools"
-    icon="wand-magic-sparkles"
-    href="/ai-tools/claude-code"
-  >
-    Set up Claude Code, Cursor, or Windsurf with Mintlify's skill.
+  <Card title="Eval harness" icon="flask" href="/evals/overview">
+    Measure extraction quality against golden examples with a scored report.
   </Card>
-</Columns>
+</CardGroup>
 
-## Need inspiration?
+## Stack
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, TypeScript, Vite |
+| Backend | FastAPI, Python |
+| Database | SQLite |
+| LLM provider | OpenAI API (`gpt-4o-mini` by default) |
+| Eval harness | Python script using the same extraction prompt |
+
+<Note>
+  Feedback Insights is designed for local development and does not include authentication, Docker, or deployment configuration.
+</Note>

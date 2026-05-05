@@ -1,0 +1,96 @@
+---
+title: "React frontend architecture and components"
+description: "Reference for the React and TypeScript frontend: API client functions, shared types in types.ts, App.tsx state management, and each component's rendered output."
+---
+
+The frontend is a React application built with TypeScript and Vite. It is responsible for collecting raw feedback text from the user, sending it to the backend, and rendering the resulting dashboard of extracted insights. All backend communication goes through a thin API client module, and the component tree is kept data-driven with no shared global state beyond what `App.tsx` manages directly.
+
+## Source layout
+
+| File | Responsibility |
+|---|---|
+| `src/api.ts` | All HTTP calls to the backend, built on top of `fetch` |
+| `src/types.ts` | TypeScript types that mirror the backend API response shapes |
+| `src/App.tsx` | Main application shell: state management, data loading, and component composition |
+| `src/components/` | Focused UI components, each responsible for a single panel or interaction |
+
+## API client (`src/api.ts`)
+
+The API client exports one function for each backend endpoint. All calls share a single `request` helper that attaches the `Content-Type` header and throws an `Error` with the backend's `detail` message if the response is not `ok`.
+
+| Function | Method | Path | Returns |
+|---|---|---|---|
+| `getHealth` | `GET` | `/health` | `HealthResponse` |
+| `submitFeedback(text)` | `POST` | `/feedback` | `SubmitFeedbackResponse` |
+| `getFeedback` | `GET` | `/feedback` | `FeedbackRecord[]` |
+| `getDashboard` | `GET` | `/dashboard` | `DashboardSummary` |
+
+The base URL is read from the Vite environment variable `VITE_API_BASE_URL` with a fallback to `http://localhost:8000`:
+
+```typescript
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") ?? "http://localhost:8000";
+```
+
+Set `VITE_API_BASE_URL` in a `.env` file at the project root to point the frontend at a different backend address without touching the source code. The variable is also exported so `App.tsx` can display the active backend URL in the header.
+
+## TypeScript types (`src/types.ts`)
+
+The types module defines the shapes that the API client returns and the components consume:
+
+```typescript
+type FeedbackRecord = {
+  id: number;
+  feedback_text: string;
+  sentiment: Sentiment;        // "positive" | "neutral" | "negative"
+  themes: string[];
+  action_items: string[];
+  created_at: string;
+};
+
+type DashboardSummary = {
+  total_feedback: number;
+  theme_frequencies: ThemeFrequencyItem[];
+  sentiment_distribution: SentimentDistribution;
+  sentiment_trend: SentimentTrendItem[];
+  feedback: FeedbackRecord[];
+};
+```
+
+Every field name matches the backend `FeedbackRecordResponse` and `DashboardResponse` schemas exactly. If the backend contract changes, `src/types.ts` must be updated in the same step.
+
+## Application shell (`src/App.tsx`)
+
+`App.tsx` is the only stateful component. It holds:
+
+- `dashboard` — the latest `DashboardSummary` from `GET /dashboard`
+- `records` — the latest `FeedbackRecord[]` from `GET /feedback`
+- `status` — a `{ kind, message }` pair driving `StatusMessage`
+- `isLoading` / `isSubmitting` — loading flags passed to child components
+- `healthStatus` — the result of the initial `GET /health` check shown in the header
+
+On mount, it calls `getHealth` then loads both the dashboard and the feedback list in parallel using `Promise.all`. After a successful `submitFeedback` call, it reloads both datasets and updates the status message.
+
+## Components
+
+| Component | Rendered output |
+|---|---|
+| `FeedbackInput.tsx` | A `<textarea>` with a submit button. Trims whitespace, disables the button while submitting, and shows an entry count hint based on the pasted content. Clears the textarea on successful submit. |
+| `Dashboard.tsx` | The main dashboard container. Composes `ThemeFrequency`, `SentimentDistribution`, and `SentimentTrend` into a CSS grid. Falls back to an empty `DashboardSummary` when data has not yet loaded. |
+| `ThemeFrequency.tsx` | A ranked list of extracted themes with their occurrence counts, ordered from most to least frequent. |
+| `SentimentDistribution.tsx` | Displays the count of `positive`, `neutral`, and `negative` records as a summary panel. |
+| `SentimentTrend.tsx` | A time-series view showing how positive, neutral, and negative sentiment counts change over dates. |
+| `FeedbackTable.tsx` | A searchable table of all stored feedback records. Filters by a concatenated string of all five fields: `feedback_text`, `sentiment`, `themes`, `action_items`, and `created_at`. |
+| `StatusMessage.tsx` | Renders a contextual status or error message based on the `kind` prop (`idle`, `loading`, `success`, or `error`). Used to surface submission results and backend errors. |
+
+<Note>
+The Vite dev server runs on `http://localhost:5173` by default. The backend CORS configuration allows requests from this origin. If you change the dev server port, update `allow_origins` in `backend/app/main.py` to match.
+</Note>
+
+<Tip>
+Build the frontend for production with:
+
+```bash
+npm run build --prefix frontend
+```
+</Tip>

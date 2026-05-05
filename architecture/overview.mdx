@@ -1,0 +1,59 @@
+---
+title: "Feedback Insights system architecture overview"
+description: "How the React frontend, FastAPI backend, and SQLite fit together: from feedback submission through OpenAI extraction and persistence to dashboard display."
+---
+
+Feedback Insights is a three-layer application. The React frontend collects raw feedback from the user and renders the resulting dashboard. The FastAPI backend receives that text, splits it into individual entries, calls the OpenAI API to extract structured insights, and persists the results to SQLite. On every page load and after each submission, the frontend fetches the latest aggregated data and re-renders the dashboard in place.
+
+## Request flow
+
+The following steps trace a single feedback submission from browser to database and back:
+
+1. User pastes feedback text into the React frontend
+2. React sends `POST /feedback` with `{ "text": "..." }` to FastAPI
+3. FastAPI passes the raw text to `batch_parser.parse_feedback_batch`
+4. The parser splits the text into one or more individual entries
+5. Each entry is sent to `llm.extract_feedback_insights`, which calls OpenAI
+6. OpenAI returns a JSON object with `sentiment`, `themes`, and `action_items`
+7. `db.create_many_feedback` writes every record to SQLite
+8. FastAPI returns the created records as the HTTP response
+9. React reloads the dashboard and feedback table from `GET /dashboard` and `GET /feedback`
+
+## Key modules
+
+| File | Responsibility |
+|---|---|
+| `backend/app/main.py` | FastAPI app, lifespan handler, route definitions, CORS middleware |
+| `backend/app/schemas.py` | Pydantic request and response contracts |
+| `backend/app/models.py` | Internal `FeedbackRecord` dataclass shape |
+| `backend/app/db.py` | SQLite connection, schema initialisation, persistence helpers |
+| `backend/app/batch_parser.py` | Splits pasted input into individual feedback entries |
+| `backend/app/extraction_prompt.py` | System prompt constant for the OpenAI extraction call |
+| `backend/app/llm.py` | OpenAI client wrapper and error type definitions |
+| `backend/app/services.py` | Orchestrates parser, LLM, and database into a single ingestion call |
+| `backend/app/dashboard.py` | Aggregates records into theme frequencies, sentiment counts, and trend data |
+| `backend/app/settings.py` | Loads environment variables from `.env` |
+| `frontend/src/api.ts` | HTTP calls to the backend (`getHealth`, `submitFeedback`, `getFeedback`, `getDashboard`) |
+| `frontend/src/types.ts` | TypeScript types matching the API response schemas |
+| `frontend/src/components/` | Focused UI components for input, dashboard panels, and the feedback table |
+
+## SQLite connection strategy
+
+Every route handler opens its own SQLite connection at the start of the request and closes it when the handler returns. This is handled by the `open_connection` context manager in `main.py`. Connections are never shared across requests or held open between them.
+
+This design is intentional. SQLite's threading model makes it unsafe to share a connection object across different threads or async tasks. By scoping each connection to a single request, the backend avoids locking problems and makes each handler independently testable without a running server.
+
+<Info>
+CORS is configured to accept requests only from `http://localhost:5173` and `http://127.0.0.1:5173`. Any frontend running on a different origin or port will be blocked by the browser's preflight check. Update the `allow_origins` list in `main.py` if you need to serve the frontend from a different address.
+</Info>
+
+## Explore in detail
+
+<CardGroup cols={2}>
+  <Card title="Backend architecture" icon="server" href="/architecture/backend">
+    FastAPI modules, SQLite schema, error hierarchy, and route definitions.
+  </Card>
+  <Card title="Frontend architecture" icon="monitor" href="/architecture/frontend">
+    React components, TypeScript types, API client, and Vite configuration.
+  </Card>
+</CardGroup>

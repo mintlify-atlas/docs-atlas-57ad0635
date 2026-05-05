@@ -1,0 +1,82 @@
+{
+  "projectType": "saas",
+  "projectName": "Feedback Insights",
+  "projectDescription": "A local full-stack app that extracts structured sentiment, themes, and action items from customer feedback using OpenAI, persists results to SQLite, and visualizes trends in a React dashboard.",
+  "theme": "almond",
+  "primaryColor": "#6366f1",
+  "lightColor": "#e0e7ff",
+  "darkColor": "#3730a3",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "configuration"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/feedback-input",
+              "features/extraction",
+              "features/dashboard"
+            ]
+          },
+          {
+            "group": "Eval Harness",
+            "pages": [
+              "evals/overview",
+              "evals/running-evals"
+            ]
+          },
+          {
+            "group": "Architecture",
+            "pages": [
+              "architecture/overview",
+              "architecture/backend",
+              "architecture/frontend"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Endpoints",
+            "pages": [
+              "api/health",
+              "api/feedback",
+              "api/dashboard"
+            ]
+          },
+          {
+            "group": "Schemas",
+            "pages": [
+              "api/schemas"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Paste single or batch customer feedback for AI-powered extraction",
+    "Extracts sentiment (positive/neutral/negative), themes, and action items via OpenAI",
+    "Persists all feedback and extraction results to a local SQLite database",
+    "React dashboard with ranked themes, sentiment distribution, sentiment trend chart, and searchable feedback table",
+    "Lightweight extraction eval harness with golden examples and scored reports",
+    "CSV-aware batch parser that preserves multi-line feedback entries"
+  ],
+  "publicApiSurface": [
+    "POST /feedback — submit one or more feedback entries for extraction",
+    "GET /feedback — retrieve all stored feedback records",
+    "GET /dashboard — retrieve aggregated theme frequencies, sentiment distribution, sentiment trend, and feedback list",
+    "GET /health — check service availability"
+  ]
+}

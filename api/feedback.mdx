@@ -1,0 +1,150 @@
+---
+title: "POST and GET /feedback — submit and list records"
+description: "POST /feedback calls OpenAI and returns created records with 201 status. GET /feedback lists all stored records including sentiment, themes, and action items."
+---
+
+The `/feedback` resource exposes two endpoints. `POST /feedback` accepts raw text, splits it into individual feedback entries, extracts sentiment, themes, and action items via OpenAI, and persists each record to the database. `GET /feedback` returns every stored record in insertion order.
+
+---
+
+## POST /feedback
+
+Submit one or more feedback entries as a single block of text. The service parses the input into individual entries, runs extraction, and returns all created records.
+
+**Method:** POST  
+**Path:** `/feedback`  
+**Success status:** 201 Created
+
+### Request body
+
+<ParamField body="text" type="string" required>
+  Raw feedback text. May contain a single entry or multiple entries separated by blank lines or numbered lists. Minimum 1 character, maximum 20,000 characters. Leading and trailing whitespace is stripped before processing.
+</ParamField>
+
+### Response
+
+**201 Created**
+
+<ResponseField name="records" type="FeedbackRecordResponse[]" required>
+  List of feedback records created from this submission.
+  <Expandable title="FeedbackRecordResponse properties">
+    <ResponseField name="id" type="integer" required>
+      Auto-incremented database identifier.
+    </ResponseField>
+    <ResponseField name="feedback_text" type="string" required>
+      The individual feedback entry text as stored.
+    </ResponseField>
+    <ResponseField name="sentiment" type="string" required>
+      Extracted sentiment: `"positive"`, `"neutral"`, or `"negative"`.
+    </ResponseField>
+    <ResponseField name="themes" type="string[]" required>
+      Between 1 and 3 short theme strings extracted from the feedback.
+    </ResponseField>
+    <ResponseField name="action_items" type="string[]" required>
+      Explicit action items or feature requests identified in the feedback. Empty array if none found.
+    </ResponseField>
+    <ResponseField name="created_at" type="string" required>
+      ISO 8601 timestamp recording when the record was inserted, e.g. `"2024-05-01T14:32:00"`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Error responses
+
+| Status | Condition |
+|--------|-----------|
+| `422 Unprocessable Entity` | Request body fails validation — `text` is missing, empty, or exceeds 20,000 characters. |
+| `503 Service Unavailable` | OpenAI API key is not configured on the server. |
+| `502 Bad Gateway` | OpenAI returned an unparseable response, or the provider returned an error. |
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url http://localhost:8000/feedback \
+  --header 'Content-Type: application/json' \
+  --data '{"text": "The new search feature is fantastic — it finds results instantly.\n\nOnboarding flow is confusing. Please add a progress indicator."}'
+```
+
+```json Request body
+{
+  "text": "The new search feature is fantastic — it finds results instantly.\n\nOnboarding flow is confusing. Please add a progress indicator."
+}
+```
+
+</CodeGroup>
+
+```json Response — 201 Created
+{
+  "records": [
+    {
+      "id": 1,
+      "feedback_text": "The new search feature is fantastic — it finds results instantly.",
+      "sentiment": "positive",
+      "themes": ["search", "performance"],
+      "action_items": [],
+      "created_at": "2024-05-01T14:32:00"
+    },
+    {
+      "id": 2,
+      "feedback_text": "Onboarding flow is confusing. Please add a progress indicator.",
+      "sentiment": "negative",
+      "themes": ["onboarding", "UX"],
+      "action_items": ["Add a progress indicator to the onboarding flow"],
+      "created_at": "2024-05-01T14:32:01"
+    }
+  ]
+}
+```
+
+---
+
+## GET /feedback
+
+Retrieve all feedback records stored in the database.
+
+**Method:** GET  
+**Path:** `/feedback`  
+**Success status:** 200 OK
+
+No request body or query parameters.
+
+### Response
+
+**200 OK** — `FeedbackRecordResponse[]`
+
+Returns an array of feedback records. Each object has the same shape as a single record in the `POST /feedback` response (see the expandable above).
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url http://localhost:8000/feedback
+```
+
+```json Response — 200 OK
+[
+  {
+    "id": 1,
+    "feedback_text": "The new search feature is fantastic — it finds results instantly.",
+    "sentiment": "positive",
+    "themes": ["search", "performance"],
+    "action_items": [],
+    "created_at": "2024-05-01T14:32:00"
+  },
+  {
+    "id": 2,
+    "feedback_text": "Onboarding flow is confusing. Please add a progress indicator.",
+    "sentiment": "negative",
+    "themes": ["onboarding", "UX"],
+    "action_items": ["Add a progress indicator to the onboarding flow"],
+    "created_at": "2024-05-01T14:32:01"
+  }
+]
+```
+
+</CodeGroup>

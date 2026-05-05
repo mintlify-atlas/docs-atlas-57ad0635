@@ -1,0 +1,149 @@
+---
+title: "FastAPI backend modules and architecture"
+description: "Each module in backend/app/: SQLite schema fields, Pydantic contracts, LLM exception types and their HTTP status codes, and ingest_feedback_batch orchestration."
+---
+
+The backend is a FastAPI application that exposes four HTTP routes (`GET /health`, `POST /feedback`, `GET /feedback`, and `GET /dashboard`), delegates all business logic to focused modules, and persists data to a local SQLite database. It is designed to run locally without authentication or deployment infrastructure, keeping every component independently testable without starting the server.
+
+## Module reference
+
+| Module | Responsibility |
+|---|---|
+| `main.py` | FastAPI app instance, lifespan handler for schema initialisation, route definitions, and CORS middleware configuration |
+| `schemas.py` | Pydantic request and response models that define the API contract |
+| `models.py` | Internal `FeedbackRecord` dataclass used across the backend after database reads |
+| `db.py` | SQLite connection factory, schema initialisation, and persistence helpers (`create_feedback`, `list_feedback`, `get_feedback_by_id`, `create_many_feedback`) |
+| `batch_parser.py` | `parse_feedback_batch` — splits pasted text into individual entries, handling plain newlines and CSV-formatted input |
+| `llm.py` | OpenAI client wrapper — reads the API key from the environment, calls the chat completions endpoint, and validates the JSON response |
+| `extraction_prompt.py` | `EXTRACTION_SYSTEM_PROMPT` constant — the full system prompt and output contract sent to OpenAI for every extraction call |
+| `services.py` | `ingest_feedback_batch` — orchestrates `batch_parser`, `llm`, and `db` into a single ingestion operation |
+| `dashboard.py` | `build_dashboard` — aggregates a list of `FeedbackRecord` objects into theme frequencies, sentiment distribution, sentiment trend, and the full feedback list |
+| `settings.py` | `load_local_environment` — loads variables from a local `.env` file before the application reads `os.getenv` |
+
+## Application entry point
+
+`main.py` wires together the application at startup:
+
+```python
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    connection = connect()
+    try:
+        initialize_database(connection)
+        yield
+    finally:
+        connection.close()
+
+app = FastAPI(title="Feedback Insights API", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
+```
+
+The lifespan handler runs `initialize_database` once at startup to create the `feedback` table if it does not already exist.
+
+Each route opens its own connection through the `open_connection` context manager:
+
+```python
+@contextmanager
+def open_connection() -> Iterator[Connection]:
+    connection = connect()
+    try:
+        initialize_database(connection)
+        yield connection
+    finally:
+        connection.close()
+```
+
+## SQLite schema
+
+The `feedback` table stores both the original text and the extracted insights for every record:
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `INTEGER` | Primary key, auto-incremented |
+| `feedback_text` | `TEXT` | Original submitted text, not nullable |
+| `sentiment` | `TEXT` | One of `positive`, `neutral`, or `negative` — enforced by a `CHECK` constraint |
+| `themes_json` | `TEXT` | JSON-serialised list of theme strings |
+| `action_items_json` | `TEXT` | JSON-serialised list of action item strings |
+| `created_at` | `TEXT` | ISO 8601 timestamp set by SQLite at insert time |
+
+When records are read back they are deserialised into `FeedbackRecord` objects by `_row_to_record`, which calls `json.loads` on both JSON columns.
+
+## Pydantic schemas
+
+`schemas.py` defines the full API contract using Pydantic v2 models:
+
+```python
+class FeedbackCreateRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=20_000)
+
+class ExtractionResult(BaseModel):
+    sentiment: Sentiment          # "positive" | "neutral" | "negative"
+    themes: list[str]             # 1 to 3 non-empty strings
+    action_items: list[str]       # may be empty
+
+class FeedbackRecordResponse(BaseModel):
+    id: int
+    feedback_text: str
+    sentiment: Sentiment
+    themes: list[str]
+    action_items: list[str]
+    created_at: str
+
+class DashboardResponse(BaseModel):
+    total_feedback: int
+    theme_frequencies: list[ThemeFrequency]
+    sentiment_distribution: dict[Sentiment, int]
+    sentiment_trend: list[SentimentTrendPoint]
+    feedback: list[FeedbackRecordResponse]
+```
+
+`ExtractionResult` is also used internally to carry the OpenAI response from `llm.py` through to `db.py`.
+
+## Error handling
+
+`llm.py` defines three error types that map to specific HTTP status codes in the route handler:
+
+| Exception | HTTP status | Meaning |
+|---|---|---|
+| `LLMConfigurationError` | `503 Service Unavailable` | `OPENAI_API_KEY` is missing or empty |
+| `LLMOutputError` | `502 Bad Gateway` | OpenAI returned an empty, non-JSON, or structurally invalid response |
+| `LLMProviderError` | `502 Bad Gateway` | The OpenAI API call itself raised an `OpenAIError` |
+
+The route handler in `main.py` catches all three and raises the corresponding `HTTPException`:
+
+```python
+except LLMConfigurationError as exc:
+    raise HTTPException(status_code=503, detail=str(exc)) from exc
+except LLMOutputError as exc:
+    raise HTTPException(status_code=502, detail=str(exc)) from exc
+except LLMProviderError as exc:
+    raise HTTPException(status_code=502, detail=str(exc)) from exc
+```
+
+## Ingestion orchestration
+
+`services.ingest_feedback_batch` combines all three backend concerns into one call:
+
+```python
+def ingest_feedback_batch(connection: sqlite3.Connection, raw_text: str) -> list[FeedbackRecord]:
+    entries = parse_feedback_batch(raw_text)
+    extracted = [(entry, extract_feedback_insights(entry)) for entry in entries]
+    return create_many_feedback(connection, extracted)
+```
+
+The parser runs first, then each entry is sent to OpenAI in sequence, and finally all results are written to the database in a single pass.
+
+<Tip>
+Run the backend test suite with:
+
+```bash
+python -m pytest backend/tests
+```
+</Tip>

@@ -1,0 +1,78 @@
+---
+title: "Feedback Insights configuration reference"
+description: "Configure Feedback Insights using four environment variables: API key, model, database path, and frontend base URL, supplied via .env file or terminal session."
+---
+
+Feedback Insights is configured through environment variables. You can supply them in a `.env` file in the repository root, or set them directly in your terminal session before starting the servers. This page documents every supported variable, their defaults, and how precedence works when both sources are present.
+
+## Environment variables
+
+<ParamField path="OPENAI_API_KEY" type="string" required>
+  Your OpenAI API key. Required for the `POST /feedback` endpoint and for running the extraction eval harness. The backend will return an error on any extraction request if this value is missing or invalid.
+</ParamField>
+
+<ParamField path="OPENAI_MODEL" type="string" default="gpt-4o-mini">
+  The OpenAI model used for structured extraction. Defaults to `gpt-4o-mini`. You can set this to any chat-completion model your API key has access to, such as `gpt-4o`.
+</ParamField>
+
+<ParamField path="FEEDBACK_INSIGHTS_DB" type="string" default="backend/feedback_insights.sqlite3">
+  Path to the SQLite database file, relative to the repository root. The backend creates this file on first run if it does not already exist. You can point this at a different path to use a separate database for testing.
+</ParamField>
+
+<ParamField path="VITE_API_BASE_URL" type="string" default="http://localhost:8000">
+  Base URL the React frontend uses for all API requests. Change this if you run the backend on a different port or host. This variable must be set before the Vite dev server starts; it is baked into the frontend bundle at build time.
+</ParamField>
+
+## .env file
+
+The repository ships with `.env.example` containing safe placeholder values. Copy it to `.env` and fill in your API key before running the app.
+
+```text .env.example
+# Backend
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4o-mini
+FEEDBACK_INSIGHTS_DB=backend/feedback_insights.sqlite3
+
+# Frontend
+VITE_API_BASE_URL=http://localhost:8000
+```
+
+<Warning>
+  Never commit `.env` to version control. `.env` is already listed in `.gitignore`, but double-check before pushing. Only `.env.example` — which contains no real secrets — should be committed.
+</Warning>
+
+## Precedence order
+
+The backend loads `.env` using `python-dotenv` with `override=False`. This means values are applied in the following order, from highest to lowest priority:
+
+1. **Shell / terminal environment variables** — set with `export VAR=value` (bash/zsh) or `$env:VAR = "value"` (PowerShell) in the current session.
+2. **`.env` file** — loaded automatically from the repository root when the backend starts.
+3. **Built-in defaults** — applied by the application when a variable is absent from both sources.
+
+<Note>
+  Terminal environment variables always win over `.env` values. This makes it safe to override any setting for a single session without editing the file. For example, you can test against a different model by running `export OPENAI_MODEL=gpt-4o` before starting Uvicorn, without changing `.env`.
+</Note>
+
+## Setting variables in the terminal
+
+Use terminal variables when you want to override a value temporarily, avoid editing `.env`, or work in an environment where file-based secrets management is not appropriate.
+
+<CodeGroup>
+
+```bash bash / zsh
+export OPENAI_API_KEY="sk-...your-key-here..."
+export OPENAI_MODEL="gpt-4o-mini"
+export FEEDBACK_INSIGHTS_DB="backend/feedback_insights.sqlite3"
+export VITE_API_BASE_URL="http://localhost:8000"
+```
+
+```powershell PowerShell
+$env:OPENAI_API_KEY = "sk-...your-key-here..."
+$env:OPENAI_MODEL = "gpt-4o-mini"
+$env:FEEDBACK_INSIGHTS_DB = "backend/feedback_insights.sqlite3"
+$env:VITE_API_BASE_URL = "http://localhost:8000"
+```
+
+</CodeGroup>
+
+After setting these, start the backend and frontend in the same terminal session (or child sessions) so the values are inherited.

@@ -1,0 +1,43 @@
+---
+title: "GET /health — Feedback Insights liveness check"
+description: "Lightweight liveness probe for the Feedback Insights API. Returns ok status when the server is running. Requires no request body, auth, or database access."
+---
+
+The `/health` endpoint lets you verify that the Feedback Insights API is running and reachable. It performs no database queries and requires no request body or authentication headers, making it suitable as a lightweight liveness probe.
+
+## Endpoint
+
+**GET** `/health`
+
+No authentication required. No request body.
+
+## Response
+
+**200 OK**
+
+<ResponseField name="status" type="string" required>
+  Always `"ok"` when the server is running.
+</ResponseField>
+
+## Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url http://localhost:8000/health
+```
+
+```json Response
+{
+  "status": "ok"
+}
+```
+
+</CodeGroup>
+
+<Note>
+  Call this endpoint before submitting feedback to confirm the server is running
+  and accepting connections. If you receive a connection error instead of
+  `{"status": "ok"}`, start the server with `uvicorn backend.app.main:app --reload`.
+</Note>

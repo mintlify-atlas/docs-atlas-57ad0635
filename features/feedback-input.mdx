@@ -1,0 +1,90 @@
+---
+title: "Submit and batch-parse customer feedback"
+description: "How the batch parser splits pasted text (single line, multi-line, or CSV) into individual entries and removes duplicates before they are sent for AI extraction."
+---
+
+The feedback input is the starting point for every insight in Feedback Insights. You paste one customer note or a whole block of entries into a single text area, submit the form, and the backend automatically splits, deduplicates, and sends each individual entry through the OpenAI extraction pipeline. The result appears in your dashboard without any extra steps.
+
+## Input modes
+
+Feedback Insights accepts three input formats. You do not need to choose a mode — the parser detects the format and handles it automatically.
+
+### Single entry
+
+Paste one customer note and submit. The entire content is treated as one feedback record.
+
+```text
+The onboarding flow was smooth, but I couldn't find where to export my data.
+```
+
+### Multi-line batch
+
+Paste multiple entries separated by line breaks. Each non-empty line becomes a separate feedback record.
+
+```text
+Setup was easy and the UI is clean.
+Response times are too slow during peak hours.
+I want a dark mode option.
+The search feature doesn't return relevant results.
+```
+
+### CSV or spreadsheet paste
+
+Paste rows copied directly from a spreadsheet or CSV file. The parser reads column headers, extracts the feedback column, and discards metadata columns automatically.
+
+<CodeGroup>
+
+```text With a header row
+feedback,source,date
+"Love the new dashboard layout.",email,2024-05-01
+"The export button is hard to find.",chat,2024-05-02
+"Notifications arrive too late.",support,2024-05-03
+```
+
+```text Without a header row (multiple columns joined)
+"Love the new dashboard layout.",email,2024-05-01
+"The export button is hard to find.",chat,2024-05-02
+```
+
+</CodeGroup>
+
+<Tip>
+  When you copy cells from Google Sheets or Excel and paste them into the text area, the tab-separated values are parsed as CSV. You do not need to save as a file first — just select the cells, copy, and paste.
+</Tip>
+
+## How the batch parser works
+
+The backend `parse_feedback_batch` function in `backend/app/batch_parser.py` processes the raw text through three stages in order:
+
+1. **CSV detection** — the text is passed to Python's `csv.reader`. If it parses into rows with more than one column, or if a header row contains a recognized column name (`feedback`, `comment`, `comments`, `text`, `review`, or `message`), the parser uses the CSV path. When a feedback column header is found, only that column's values are extracted; otherwise all column values are joined with a space.
+
+2. **Line splitting** — if no CSV structure is detected and the text contains more than one non-empty line, each line becomes a separate entry.
+
+3. **Single entry** — if neither of the above conditions is met, the whole trimmed text is returned as one entry.
+
+After splitting, all entries are deduplicated in order: the first occurrence of each unique string is kept and any later duplicates are dropped.
+
+## Character limit
+
+The `text` field accepts up to **20,000 characters** per submission (enforced by `FeedbackCreateRequest` in `schemas.py`). For large batches, split the content across multiple submissions.
+
+## Submitting feedback
+
+<Steps>
+  <Step title="Paste your feedback">
+    Click inside the text area labeled **Customer feedback** and paste your content. The field accepts a single entry, multiple lines, or a copied spreadsheet range.
+  </Step>
+  <Step title="Review the entry count">
+    The form footer shows a preview count of pasted sections detected. This gives you a rough idea of how many records will be created before you submit.
+  </Step>
+  <Step title="Submit">
+    Click **Submit feedback**. The button is disabled while a submission is in progress to prevent duplicate requests.
+  </Step>
+  <Step title="See the results">
+    After the request completes, the dashboard refreshes and shows the new records in the theme frequency panel, sentiment charts, and feedback table.
+  </Step>
+</Steps>
+
+<Note>
+  Each non-empty line is treated as a separate entry in multi-line mode. Blank lines between entries are ignored and do not produce empty records.
+</Note>

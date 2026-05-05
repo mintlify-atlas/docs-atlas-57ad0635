@@ -1,0 +1,124 @@
+---
+title: "Run extraction evals and interpret the report"
+description: "Run the eval harness to score extraction quality, then read eval_report.md to interpret sentiment match, theme overlap, and action intent scores per test case."
+---
+
+Running the eval takes a single command. The runner loads all golden examples from `backend/evals/golden_feedback.json`, calls OpenAI for each one, scores the responses, and writes a report to `backend/evals/eval_report.md`. If `OPENAI_API_KEY` is not set, the script exits cleanly and writes a skipped report — it will not raise an error or leave a partial file.
+
+## Run the eval
+
+<Steps>
+  <Step title="Set your OpenAI API key">
+    The runner reads `OPENAI_API_KEY` from the environment. Export it in your shell before running.
+
+    <CodeGroup>
+
+    ```bash bash
+    export OPENAI_API_KEY=your-key-here
+    ```
+
+    ```powershell PowerShell
+    $env:OPENAI_API_KEY = "your-key-here"
+    ```
+
+    </CodeGroup>
+  </Step>
+  <Step title="Run the eval script">
+    From the repository root:
+
+    <CodeGroup>
+
+    ```bash bash
+    python backend/evals/run_eval.py
+    ```
+
+    ```powershell PowerShell
+    python backend/evals/run_eval.py
+    ```
+
+    </CodeGroup>
+
+    The script prints the report path and a summary line when it finishes. It exits with code `0` when all cases pass and `1` when any case produces a malformed output or provider failure.
+  </Step>
+  <Step title="Check eval_report.md">
+    Open `backend/evals/eval_report.md` to review per-case scores and any failure details.
+
+    <CodeGroup>
+
+    ```bash bash
+    cat backend/evals/eval_report.md
+    ```
+
+    ```powershell PowerShell
+    Get-Content backend/evals/eval_report.md
+    ```
+
+    </CodeGroup>
+  </Step>
+</Steps>
+
+## What the runner does
+
+**With `OPENAI_API_KEY` set** — the runner calls the OpenAI chat completions API once per golden example using `response_format: json_object` and `temperature: 0`. It scores each response and overwrites `eval_report.md` with the full results.
+
+**Without `OPENAI_API_KEY`** — the runner writes a skipped report to `eval_report.md`, prints instructions for rerunning with a key, and exits with code `0`. No API call is made.
+
+<Note>
+  The runner respects the `OPENAI_MODEL` environment variable. Set it to override the default model (`gpt-4o-mini`). For example: `export OPENAI_MODEL=gpt-4o`.
+</Note>
+
+## Sample eval_report.md output
+
+The following is the output from a completed run against all 8 golden examples:
+
+```markdown
+# Eval Report
+
+Generated: 2026-05-04 20:47:46 UTC
+Model: `gpt-4o-mini`
+Status: completed
+
+## Summary
+
+- Cases: 8
+- Sentiment exact match: 7/8
+- Average theme overlap: 0.71
+- Average action intent score: 0.75
+- Malformed outputs: 0
+- Provider failures: 0
+
+## Case Results
+
+| Case | Sentiment | Theme overlap | Action intent | Malformed/failure |
+| --- | --- | ---: | ---: | --- |
+| `positive-onboarding-001` | pass | 0.67 | 1.00 |  |
+| `negative-billing-002` | pass | 0.67 | 0.00 |  |
+| `neutral-status-003` | pass | 1.00 | 1.00 |  |
+| `mixed-mobile-004` | pass | 0.67 | 1.00 |  |
+| `feature-request-slack-005` | fail | 0.67 | 1.00 |  |
+| `support-process-006` | pass | 0.67 | 1.00 |  |
+| `product-usability-007` | pass | 1.00 | 0.00 |  |
+| `cx-renewal-008` | pass | 0.33 | 1.00 |  |
+
+## Notes
+
+Theme overlap is token-based and intentionally approximate.
+Action intent scoring checks whether expected request intent appears in extracted action items.
+Failures here should guide prompt/schema changes; this runner does not edit app prompts.
+```
+
+## Interpreting scores
+
+**Sentiment exact match** (`pass` / `fail`) — the model's `sentiment` value must equal the expected value exactly. A `fail` here is the clearest signal that the prompt is misclassifying tone for a particular kind of feedback.
+
+**Theme overlap** (0.00 – 1.00) — the fraction of expected themes whose tokens appear in at least one extracted theme. A score of `0.67` means two of three expected themes matched. Low scores often mean the model is using different but equivalent phrasing rather than getting the theme wrong — read the actual extracted themes before changing the prompt.
+
+**Action intent score** (0.00 – 1.00) — the fraction of expected action item intents that appear in the extracted action items, measured by a 30 % token overlap threshold. A score of `0.00` when intents are expected means the model either missed the requests entirely or extracted them with very different wording. Check whether the feedback text was ambiguous before adjusting the prompt.
+
+**Malformed outputs** — the count of responses that did not match the `ExtractionResult` schema or contained themes longer than five words. A non-zero count means the model is not following the output contract reliably.
+
+**Provider failures** — the count of API errors or responses with no content. These are infrastructure issues, not prompt issues.
+
+<Tip>
+  Use failing cases to guide targeted prompt edits. If `feature-request-slack-005` consistently returns `positive` instead of `neutral`, add a similar example to the golden set and adjust the neutral-vs-positive rule in the extraction prompt. Rerun the eval after each change to confirm the fix does not break other cases.
+</Tip>

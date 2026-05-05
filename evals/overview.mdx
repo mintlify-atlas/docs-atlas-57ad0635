@@ -1,0 +1,57 @@
+---
+title: "Extraction eval harness: files and scoring"
+description: "Three eval files and three scoring methods: exact sentiment match, token-based theme overlap, and action intent score tested against golden feedback examples."
+---
+
+The eval harness gives you a reproducible way to measure how well the extraction prompt performs against a fixed set of representative feedback examples. Each example has known-good expected values, so you can detect regressions whenever the prompt or schema changes.
+
+## Eval files
+
+The harness is made up of three files inside `backend/evals/`:
+
+**`golden_feedback.json`** — the ground truth. Each entry contains a realistic feedback string and the expected `sentiment`, `themes`, and `action_item_intents`. The examples cover positive, negative, neutral, and mixed tones, as well as feature requests and support complaints.
+
+**`run_eval.py`** — the runner. It loads every golden example, sends it to OpenAI using the same extraction prompt the app uses, and scores the response against the expected values. When `OPENAI_API_KEY` is not set, it exits cleanly and writes a skipped report instead.
+
+**`eval_report.md`** — the generated output. Every run overwrites this file with a summary table of scores and any malformed-output or provider-failure details.
+
+## Scoring methodology
+
+The harness calculates three scores per case:
+
+**Sentiment exact match** — the extracted `sentiment` value must equal the expected value exactly (`positive`, `neutral`, or `negative`). There is no partial credit.
+
+**Theme overlap** — for each expected theme, the runner tokenizes both strings (lowercased, stopwords removed) and checks whether any extracted theme shares at least one token with it. The score is the fraction of expected themes that matched. This is deliberately approximate: it handles minor wording differences without requiring a string equality check.
+
+**Action item intent score** — for each expected intent string, the runner checks whether at least 30 % of its tokens appear in any extracted action item. The score is the fraction of expected intents that matched. If no action items are expected and none are extracted, the score is 1.0. If none are expected but the model returns some, the score is 0.0.
+
+## Shared extraction prompt
+
+The runner imports `EXTRACTION_SYSTEM_PROMPT` directly from `backend/app/extraction_prompt.py` — the same module the app uses at runtime. This means the eval always tests the live prompt. If you change the prompt in the app, the next eval run automatically reflects it, with no risk of the harness drifting out of sync.
+
+<Info>
+  The harness is intentionally lightweight. Scores are approximate and designed to be fast to understand. A theme overlap score of 0.67 does not mean the extraction is wrong — it means one of three expected themes did not share a token with any extracted theme. Use score trends across runs, not individual values, to decide when a prompt change is needed.
+</Info>
+
+## Sample golden example
+
+```json
+{
+  "id": "negative-billing-002",
+  "feedback": "I am really frustrated that the invoice export failed three times this morning and support has not replied to my ticket from Monday. We cannot close month-end until this works.",
+  "expected": {
+    "sentiment": "negative",
+    "themes": ["billing export", "support response", "reliability"],
+    "action_item_intents": ["fix invoice export failures", "respond to support ticket"]
+  }
+}
+```
+
+Each entry has:
+- `id` — a stable identifier used in the report table
+- `feedback` — the raw customer text sent to the model
+- `expected.sentiment` — the correct sentiment label
+- `expected.themes` — themes the extraction should surface
+- `expected.action_item_intents` — the intent behind any expected action items (not necessarily verbatim)
+
+To run the eval and interpret results, see [Running extraction evals](/evals/running-evals).
